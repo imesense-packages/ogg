@@ -11,6 +11,21 @@ include(GNUInstallDirs)
 include(CheckIncludeFiles)
 include(CMakePackageConfigHelpers)
 
+# Output directories: flat for single-config generators,
+# per-configuration for multi-config generators
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}")
+get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(_is_multi_config)
+    foreach(_config Debug Release RelWithDebInfo MinSizeRel)
+        string(TOUPPER "${_config}" _config_upper)
+        set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_${_config_upper} "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}/${_config}")
+        set(CMAKE_LIBRARY_OUTPUT_DIRECTORY_${_config_upper} "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}/${_config}")
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_config_upper} "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}/${_config}")
+    endforeach()
+endif()
+
 # Build options
 option(BUILD_SHARED_LIBS "Build shared library" OFF)
 if(APPLE)
