@@ -121,12 +121,34 @@ if(BUILD_FRAMEWORK)
     set(BUILD_SHARED_LIBS TRUE)
 endif()
 
-add_library(ogg ${OGG_HEADERS} ${OGG_SOURCES})
+# A framework bundle keeps its headers flat, but ogg.h and os_types.h include
+# each other as <ogg/...>. Mirror the headers into Headers/ogg inside the
+# bundle so the framework can be consumed via the usual <ogg/...> includes
+# without patching the upstream headers.
+set(OGG_FRAMEWORK_HEADER_COPIES)
+if(BUILD_FRAMEWORK)
+    foreach(_ogg_header IN LISTS OGG_HEADERS)
+        get_filename_component(_ogg_header_name "${_ogg_header}" NAME)
+        set(_ogg_header_copy "${CMAKE_CURRENT_BINARY_DIR}/framework-headers/ogg/${_ogg_header_name}")
+        configure_file("${_ogg_header}" "${_ogg_header_copy}" COPYONLY)
+        list(APPEND OGG_FRAMEWORK_HEADER_COPIES "${_ogg_header_copy}")
+    endforeach()
+    set_source_files_properties(${OGG_FRAMEWORK_HEADER_COPIES} PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Headers/ogg"
+    )
+endif()
+
+add_library(ogg ${OGG_HEADERS} ${OGG_SOURCES} ${OGG_FRAMEWORK_HEADER_COPIES})
 add_library(Ogg::ogg ALIAS ogg)
+if(BUILD_FRAMEWORK)
+    set(_ogg_install_include_dir "${CMAKE_INSTALL_LIBDIR}/Ogg.framework/Headers")
+else()
+    set(_ogg_install_include_dir "${CMAKE_INSTALL_INCLUDEDIR}")
+endif()
 target_include_directories(ogg PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    $<INSTALL_INTERFACE:${_ogg_install_include_dir}>
 )
 
 set_target_properties(
@@ -148,7 +170,11 @@ if(BUILD_FRAMEWORK)
     )
 endif()
 
-configure_pkg_config_file(ogg.pc.in)
+# pkg-config cannot describe frameworks, and a framework build has neither
+# libogg* libraries nor an include/ogg directory.
+if(NOT BUILD_FRAMEWORK)
+    configure_pkg_config_file(ogg.pc.in)
+endif()
 
 install(TARGETS ogg
     EXPORT OggTargets
@@ -170,9 +196,15 @@ if(INSTALL_CMAKE_PACKAGE_MODULE)
 
     include(CMakePackageConfigHelpers)
 
+    if(BUILD_FRAMEWORK)
+        set(OGG_FRAMEWORK_BUILD TRUE)
+    else()
+        set(OGG_FRAMEWORK_BUILD FALSE)
+    endif()
+
     configure_package_config_file(${PROJECT_SOURCE_DIR}/cmake/OggConfig.cmake.in ${PROJECT_BINARY_DIR}/OggConfig.cmake
         INSTALL_DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
-        PATH_VARS CMAKE_INSTALL_FULL_INCLUDEDIR
+        PATH_VARS CMAKE_INSTALL_FULL_INCLUDEDIR CMAKE_INSTALL_FULL_LIBDIR
     )
 
     write_basic_package_version_file(${PROJECT_BINARY_DIR}/OggConfigVersion.cmake
@@ -185,7 +217,7 @@ if(INSTALL_CMAKE_PACKAGE_MODULE)
     )
 endif()
 
-if(INSTALL_PKG_CONFIG_MODULE)
+if(INSTALL_PKG_CONFIG_MODULE AND NOT BUILD_FRAMEWORK)
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ogg.pc
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig
     )
